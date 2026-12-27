@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git -C * push *)"
+    ],
+    "deny": [
+      "Edit(/uv.lock)",
+      "Read(/.env)",
+      "Read(/secrets/**)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "make -C \"$CLAUDE_PROJECT_DIR\" check 1>&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}
