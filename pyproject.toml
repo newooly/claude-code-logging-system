@@ -1,0 +1,38 @@
+[build-system]
+requires = ["uv_build>=0.11.7,<0.12"]
+build-backend = "uv_build"
+
+[project]
+name = "cclog"
+version = "0.0.1"
+description = "Logs Claude Code sessions, turns, tool calls and results into a local Postgres database"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8"]
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# ANN: type hints, D: docstrings, S: security, B: likely bugs, I: import order, UP: current syntax
+select = ["ANN", "B", "D", "E", "F", "I", "PT", "RUF", "S", "SIM", "UP", "W"]
+# These contradict D211 and D212
+ignore = ["D203", "D213"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+pythonpath = ["."]
+xfail_strict = true
