@@ -1,0 +1,9 @@
+# Only what the image needs, so passwords and local files never reach the build
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!migrations
+!cclog
+**/__pycache__
+.env.example

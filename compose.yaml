@@ -1,0 +1,91 @@
+name: cclog
+
+services:
+  postgres:
+    # Source: https://docs.docker.com/build/building/best-practices/#pin-base-image-versions
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    # Source: https://docs.docker.com/desktop/release-notes/#4470
+    # Before 4.47, Docker Desktop never restarted containers set to `unless-stopped`.
+    restart: always
+    # Source: https://www.postgresql.org/docs/18/runtime-config-logging.html#GUC-LOG-ERROR-VERBOSITY
+    # Keeps the content of a refused row out of the server log.
+    command: postgres -c log_error_verbosity=terse
+    environment:
+      # The database's owner is named after the app, so the name says what it belongs to
+      POSTGRES_USER: cclog
+      # Compose fills each value from .env, and stops if one is missing or empty
+      # Source: https://docs.docker.com/reference/compose-file/interpolation/#interpolation-syntax
+      # Source: https://hub.docker.com/_/postgres#user-content-postgres_password
+      POSTGRES_PASSWORD: ${CCLOG_PASSWORD:?add the passwords to .env, as the README shows}
+      CCLOG_COLLECTOR_PASSWORD: ${CCLOG_COLLECTOR_PASSWORD:?add the passwords to .env, as the README shows}
+      CCLOG_REPORTS_PASSWORD: ${CCLOG_REPORTS_PASSWORD:?add the passwords to .env, as the README shows}
+    ports:
+      # Source: https://docs.docker.com/reference/compose-file/workload-spec/#short-syntax-1
+      # Without 127.0.0.1, Docker opens the port to the network.
+      - "127.0.0.1:${CCLOG_POSTGRES_PORT:?copy .env.example to .env first}:5432"
+    volumes:
+      # Source: https://hub.docker.com/_/postgres#user-content-pgdata
+      - postgres:/var/lib/postgresql
+      # Source: https://hub.docker.com/_/postgres#user-content-initialization-scripts
+      - ./postgres/create_users.sql:/docker-entrypoint-initdb.d/create_users.sql:ro
+    # Source: https://raw.githubusercontent.com/docker-library/postgres/master/docker-entrypoint.sh
+    # The first start runs a temporary server without TCP, so only --host shows the real one is up.
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=cclog]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Applies the migrations, then receives what Claude Code sends
+  collector:
+    build: .
+    # Source: https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html#rule-3-limit-capabilities-grant-only-specific-capabilities-needed-by-a-container
+    # cap_drop removes all linux capabilities
+    cap_drop: [ALL]
+    # Source: https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html#rule-4-prevent-in-container-privilege-escalation
+    # security_opt prevents the container from gaining new capabilities, even if it runs a setuid binary
+    security_opt: [no-new-privileges:true]
+    # Source: https://docs.docker.com/desktop/release-notes/#4470
+    restart: always
+    environment:
+      # The collector reaches Postgres inside Compose's network: by its service name, on the port
+      # Postgres listens on there, not the one published on this Mac
+      # Source: https://docs.docker.com/compose/how-tos/networking/#default-network-and-service-discovery
+      CCLOG_POSTGRES_HOST: postgres
+      CCLOG_POSTGRES_PORT: "5432"
+      CCLOG_PASSWORD: ${CCLOG_PASSWORD:?add the passwords to .env, as the README shows}
+      CCLOG_COLLECTOR_PASSWORD: ${CCLOG_COLLECTOR_PASSWORD:?add the passwords to .env, as the README shows}
+      CCLOG_TOKEN: ${CCLOG_TOKEN:?add the passwords to .env, as the README shows}
+    ports:
+      # Source: https://docs.docker.com/reference/compose-file/workload-spec/#short-syntax-1
+      - "127.0.0.1:${CCLOG_COLLECTOR_PORT:?copy it from .env.example to .env}:14318"
+    volumes:
+      # Claude Code writes its request and response files to `api`, and the collector copies them.
+      # It only reads `api`, so read-only stops it changing the originals
+      # Source: https://docs.docker.com/engine/storage/bind-mounts/#use-a-read-only-bind-mount
+      - type: bind
+        source: ${HOME}/.claude/cclog/api
+        target: /files/api
+        read_only: true
+        bind: &existing
+          # Source: https://docs.docker.com/reference/compose-file/container-spec/#long-syntax-4
+          # Docker would create a missing folder that every user of this Mac can read
+          create_host_path: false
+      - type: bind
+        source: ${HOME}/.claude/cclog/copy
+        target: /files/copy
+        bind: *existing
+    depends_on:
+      # Source: https://docs.docker.com/compose/how-tos/startup-order/#example
+      postgres:
+        condition: service_healthy
+    # Source: https://docs.docker.com/reference/compose-file/workload-spec/#healthcheck
+    # The port opens only once the migrations are applied
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 14318), 2)"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  postgres:
