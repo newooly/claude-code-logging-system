@@ -1,15 +1,27 @@
 # claude-code-logging-system
 Unofficial Claude Code setup, tuned to the Claude Certified Architect exam guides first, then our own tested optimisations
 
-The first part is **cclog**, which stores what Claude Code does in a Postgres database on your own Mac. So far the database and the collector, which receives what Claude Code sends, are built. Connecting Claude Code to the collector comes next, so nothing is recorded yet.
+The first part is **cclog**, which stores what Claude Code does in a Postgres database on your own Mac. So far the database and the collector, which receives what Claude Code sends, are built. It stores everything as received, in two raw tables.
 
 Run every command from this folder.
 
 ## What you need
 - [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/), open and running
-- [uv](https://docs.astral.sh/uv/getting-started/installation/), only to change or check the code
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), to run the setup script and to check the code
 
-## Set up, once
+## Connect Claude Code
+This records **every** Claude Code session on your account, in every project: prompts, replies, file contents and any secrets in them.
+
+```bash
+uv run --locked python -m cclog.connect
+```
+It fills the blank secrets in `.env`, starts Postgres and the collector, and adds hooks and telemetry settings to `~/.claude/settings.json`. The token stays out of that file: it is in `~/.claude/cclog/`, which git ignores and only your account can read. Restart Claude Code afterwards.
+
+The script prints where it saved your old settings. To disconnect, copy that file back over `~/.claude/settings.json` and restart Claude Code. This also undoes later changes to your settings.
+
+## Set up by hand
+The script does this for you.
+
 Make your settings file. Change a port in it if 15432 or 14318 is taken:
 ```bash
 cp -n .env.example .env
