@@ -18,6 +18,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import UserDefinedType
 
 
+# A type, not plain JSON with a cast in each query, because it protects every write and read. An
+# insert that forgot its cast would store the payload as one JSON string, with no error.
 class RawJSON(UserDefinedType[str]):
     """A `json` column written and read as text, so it comes back exactly as it arrived.
 
