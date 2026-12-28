@@ -91,7 +91,10 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_telemetry_raw")),
         comment="One row per telemetry request, exactly as received.",
     )
+    # Least privilege: each user gets only the rights its job needs, so the collector can't
+    # change or delete raw data.
     # Source: https://www.postgresql.org/docs/18/ddl-priv.html#DDL-PRIV
+    # CCA: P3; cca-p 158-161
     op.execute("GRANT INSERT ON hook_event_raw, telemetry_raw TO cclog_collector")
     op.execute("GRANT SELECT ON hook_event_raw, telemetry_raw TO cclog_reports")
 
