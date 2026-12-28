@@ -7,7 +7,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Connection
 
-from cclog.db import COLLECTOR, OWNER, REPORTS, engine
+from cclog.db import OWNER, REPORTS, engine
 
 DATABASE = "test-cclog"
 
@@ -24,13 +24,6 @@ def database() -> str:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
     return DATABASE
-
-
-@pytest.fixture
-def collector(database: str) -> Iterator[Connection]:
-    """Connect as the collector. Each statement is saved at once."""
-    with engine(COLLECTOR, database).connect() as connection:
-        yield connection.execution_options(isolation_level="AUTOCOMMIT")
 
 
 @pytest.fixture
