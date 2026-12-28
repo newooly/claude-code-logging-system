@@ -12,9 +12,11 @@ from threading import Event, Thread
 from typing import Annotated, Any, Literal, NamedTuple
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine, Insert, insert
 from sqlalchemy.exc import DataError, SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from cclog.api_files import keep_copying
 from cclog.db import COLLECTOR, engine
@@ -83,6 +85,14 @@ def store(database: Engine, row: Insert) -> None:
     """Save one row. `inline` because the collector may not read the new row's id back."""
     with database.begin() as connection:
         connection.execute(row.inline())
+
+
+# Starlette's class also covers a wrong address, which FastAPI's own doesn't.
+@app.exception_handler(StarletteHTTPException)
+async def refused(request: Request, error: StarletteHTTPException) -> Response:
+    """Log every refusal, such as a wrong token, so lost events leave a trace."""
+    log.warning("%s refused: %s", request.url.path, error.status_code)
+    return await http_exception_handler(request, error)
 
 
 @app.exception_handler(SQLAlchemyError)
