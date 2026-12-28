@@ -2,9 +2,8 @@
 Records every Claude Code session, turn, message, tool call and result in a Postgres database on this machine. Everything runs and is stored locally.
 
 ## Commands
-- `make setup`: install the exact locked packages.
-- `make check`: formatting, lint and tests. It must pass before work is called done.
-- `make fix`: apply safe formatting and lint fixes.
+`README.md` has every command: set up, start, migrate and check.
+- The formatting check, the lint check and the tests must pass before work is called done. The tests need Postgres running, and use their own database, `test-cclog`.
 - Run Python with `uv run --locked`, never the system `python3`, so the locked versions are used.
 - Change packages with `uv add` or `uv remove`, pinned to an exact version. Never edit `uv.lock` by hand.
 
