@@ -15,9 +15,9 @@ Make your settings file. Change a port in it if 15432 or 14318 is taken:
 cp -n .env.example .env
 ```
 
-Add a password for each database user, and the token that Claude Code will send to the collector. Any that already exist are kept:
+In `.env`, type a password for each database user, and the token that Claude Code will send to the collector. Use letters and numbers only, so every tool reads them the same. Nothing starts while one is blank. Then stop other accounts reading the file:
 ```bash
-chmod 600 .env && for name in CCLOG_PASSWORD CCLOG_COLLECTOR_PASSWORD CCLOG_REPORTS_PASSWORD CCLOG_TOKEN; do grep -q "^$name=" .env || echo "$name=$(openssl rand -hex 32)" >> .env; done
+chmod 600 .env
 ```
 
 Only your account can read `.env`, and git ignores it. The containers get these values as environment variables, so `docker inspect` shows them to anyone who can run Docker on this machine. Keep the three passwords: the database only accepts the ones it was first started with.

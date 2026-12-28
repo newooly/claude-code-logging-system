@@ -1,5 +1,4 @@
-# Published by Astral, specific to uv projects
-# packages: it isn't in the final image.
+# Build stage: Astral's uv image installs the locked packages. uv isn't in the final image.
 # Source: https://docs.docker.com/build/building/best-practices/#use-multi-stage-builds
 # Source: https://docs.docker.com/build/building/best-practices/#pin-base-image-versions
 FROM ghcr.io/astral-sh/uv:0.14.0-python3.13-trixie-slim@sha256:c6596cb2d83b5631eadfed47fc0e764ff04410627982464a773739d93a8a23a6 AS build

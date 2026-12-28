@@ -6,8 +6,7 @@
     ],
     "deny": [
       "Edit(/uv.lock)",
-      "Read(/.env)",
-      "Read(/secrets/**)"
+      "Read(/.env)"
     ]
   },
   "hooks": {

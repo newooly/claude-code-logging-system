@@ -1,6 +1,6 @@
 ---
 paths:
-  - "{cclog,migrations,tests,config,schemas}/**/*"
+  - "{cclog,migrations,tests,config,schemas,postgres}/**/*"
   - "/{Dockerfile,compose.yaml,alembic.ini,pyproject.toml,.env.example}"
 ---
 
