@@ -15,7 +15,7 @@ This records **every** Claude Code session on your account, in every project: pr
 ```bash
 uv run --locked python -m cclog.connect
 ```
-It fills the blank secrets in `.env`, starts Postgres and the collector, and adds hooks and telemetry settings to `~/.claude/settings.json`. The token is written into that file. Restart Claude Code afterwards.
+It fills the blank secrets in `.env`, starts Postgres and the collector, and adds hooks and telemetry settings to `~/.claude/settings.json`. The token stays out of that file: it is in `~/.claude/cclog/`, which git ignores and only your account can read. Restart Claude Code afterwards.
 
 The script prints where it saved your old settings. To disconnect, copy that file back over `~/.claude/settings.json` and restart Claude Code. This also undoes later changes to your settings.
 

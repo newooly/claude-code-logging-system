@@ -3,7 +3,8 @@
     uv run --locked python -m cclog.connect
 
 Fills the blank secrets in `.env`, starts Postgres and the collector, then adds the hooks and
-telemetry settings to `~/.claude/settings.json`, after backing it up. Prints no secrets.
+telemetry settings to `~/.claude/settings.json`, after backing it up. The token stays out of that
+file, in private files beside it. Prints no secrets.
 It is safe to run again.
 """
 
@@ -63,10 +64,10 @@ HOOK_EVENTS = [
     "Elicitation",
     "ElicitationResult",
 ]
-# Source: https://code.claude.com/docs/en/hooks#prompt-based-hooks
-COMMAND_ONLY = ("SessionStart", "Setup")
-# Long enough for a server on this computer, short enough not to hold up a session
-HOOK_TIMEOUT_SECONDS = 2
+# Long enough for a server on this computer, short enough not to hold up a session. Only curl has
+# this limit: a hook that Claude Code itself cancels can block a model switch.
+# Source: https://code.claude.com/docs/en/hooks#premodelswitch-timeouts-and-other-exit-codes
+CURL_TIMEOUT_SECONDS = 2
 
 
 def complete_env(text: str, example: str) -> str:
@@ -91,9 +92,9 @@ def read_env(text: str) -> dict[str, str]:
     return {name: value.strip().strip("\"'") for name, separator, value in pairs if separator}
 
 
-def telemetry(url: str, token: str, files: Path) -> dict[str, str]:
+def telemetry(url: str, files: Path) -> dict[str, str]:
     """Build the variables that switch on logs, metrics, traces and API files."""
-    # Source: https://code.claude.com/docs/en/monitoring-usage
+    # Source: https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables
     return {
         "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
         "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
@@ -102,7 +103,9 @@ def telemetry(url: str, token: str, files: Path) -> dict[str, str]:
         "OTEL_TRACES_EXPORTER": "otlp",
         "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
         "OTEL_EXPORTER_OTLP_ENDPOINT": url,
-        "OTEL_EXPORTER_OTLP_HEADERS": f"Authorization=Bearer {token}",
+        # Empty, so no token stays here or comes from the shell: otelHeadersHelper sends it
+        # Source: https://code.claude.com/docs/en/settings-reference#how-env-values-interact-with-your-shell
+        "OTEL_EXPORTER_OTLP_HEADERS": "",
         "OTEL_LOG_USER_PROMPTS": "1",
         "OTEL_LOG_TOOL_DETAILS": "1",
         "OTEL_LOG_TOOL_CONTENT": "1",
@@ -110,32 +113,35 @@ def telemetry(url: str, token: str, files: Path) -> dict[str, str]:
     }
 
 
-def merge(settings: dict[str, Any], url: str, token: str, folder: Path) -> dict[str, Any]:
+def merge(settings: dict[str, Any], url: str, folder: Path) -> dict[str, Any]:
     """Return the settings with cclog added. Other hooks and variables are kept."""
     current = settings.get("env", {})
-    wanted = telemetry(url, token, folder / "api")
+    wanted = telemetry(url, folder / "api")
     # Telemetry already sent here is ours to update. Anything else belongs to the user
     if current.get("OTEL_EXPORTER_OTLP_ENDPOINT") != url:
         clash = sorted(name for name in wanted if current.get(name, wanted[name]) != wanted[name])
         if clash:
             raise ValueError(f"these are already set differently: {', '.join(clash)}")
+    # Claude Code runs this to get the telemetry's token, so the token isn't in the settings
+    # Source: https://code.claude.com/docs/en/settings-reference#otelheadershelper
+    helper = f"cat '{folder / 'otel-headers.json'}'"
+    if settings.get("otelHeadersHelper", helper) != helper:
+        raise ValueError("otelHeadersHelper is already set differently")
     address = f"{url}/hook"
-    # curl reads the token from a private file, so it never appears in the process list
+    # curl reads the token from a private file, so it isn't in the settings or the process list
     # Source: https://curl.se/docs/manpage.html#-H
+    # Always 1 on failure: curl can exit with 2, which tells Claude Code to block the action
+    # Source: https://code.claude.com/docs/en/hooks#exit-code-2
     command = (
-        f"curl -s -m {HOOK_TIMEOUT_SECONDS} -o /dev/null -H @'{folder / 'auth-header'}' "
-        f"-H 'Content-Type: application/json' --data-binary @- {address}"
+        f"curl -sf -m {CURL_TIMEOUT_SECONDS} -o /dev/null -H @'{folder / 'auth-header'}' "
+        f"-H 'Content-Type: application/json' --data-binary @- {address} || exit 1"
     )
     hooks = dict(settings.get("hooks", {}))
     for event in HOOK_EVENTS:
-        if event in COMMAND_ONLY:
-            hook = {"type": "command", "command": command}
-        else:
-            headers = {"Authorization": f"Bearer {token}"}
-            hook = {"type": "http", "url": address, "headers": headers}
         others = [group for group in hooks.get(event, []) if address not in json.dumps(group)]
-        hooks[event] = [*others, {"hooks": [{**hook, "timeout": HOOK_TIMEOUT_SECONDS}]}]
-    return {**settings, "env": {**current, **wanted}, "hooks": hooks}
+        hooks[event] = [*others, {"hooks": [{"type": "command", "command": command}]}]
+    env = {**current, **wanted}
+    return {**settings, "env": env, "hooks": hooks, "otelHeadersHelper": helper}
 
 
 def write_private(path: Path, text: str) -> None:
@@ -165,13 +171,15 @@ def set_up(repo: Path, claude: Path, *, start: bool = True) -> Path | None:
     settings_file = claude / "settings.json"
     exists = settings_file.exists()
     settings = json.loads(settings_file.read_text(encoding="utf-8")) if exists else {}
-    merged = merge(settings, url, env["CCLOG_TOKEN"], folder)
+    merged = merge(settings, url, folder)
 
     if start:
         command = ["docker", "compose", "up", "--build", "--detach", "--wait"]
         subprocess.run(command, cwd=repo, check=True)  # noqa: S603
 
-    write_private(folder / "auth-header", f"Authorization: Bearer {env['CCLOG_TOKEN']}\n")
+    bearer = f"Bearer {env['CCLOG_TOKEN']}"
+    write_private(folder / "auth-header", f"Authorization: {bearer}\n")
+    write_private(folder / "otel-headers.json", json.dumps({"Authorization": bearer}) + "\n")
     backup = None
     if exists:
         backup = folder / f"settings.backup-{datetime.now():%Y%m%d-%H%M%S-%f}.json"
