@@ -1,6 +1,5 @@
 # Local settings and secrets
 .env
-secrets/
 
 # Recorded data
 data/

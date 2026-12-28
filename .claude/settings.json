@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "make -C \"$CLAUDE_PROJECT_DIR\" check 1>&2 || exit 2"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { uv run --locked ruff format --check . && uv run --locked ruff check . && uv run --locked --env-file .env pytest -q; } 1>&2 || exit 2"
           }
         ]
       }
